@@ -310,7 +310,7 @@ bool fitsInner(struct Light *candidateLight, size_t rowIx, size_t colIx, int **g
 void placeLight(struct Path *path, struct Light *light, int *gridRow, size_t colIx) {
   if (path->size == path->capacity) {
     size_t newCap = path->capacity * 2;
-    path->lights = realloc(path->lights, newCap*sizeof(struct Light));
+    path->lights = realloc(path->lights, newCap*sizeof(struct Light*));
     path->capacity = newCap;
   }
 
@@ -447,7 +447,7 @@ size_t nextCell(struct Lights *lights, struct Path *path, size_t rowIx, size_t c
 struct Path *mkPath() {
   struct Path *path = malloc(sizeof(struct Path));
   size_t pathCap = 25;
-  struct Light **lightsPath = malloc(25 * sizeof(struct Light));
+  struct Light **lightsPath = malloc(25 * sizeof(struct Light*));
   path->lights = lightsPath;
   path->size = 0;
   path->capacity = pathCap;
@@ -504,6 +504,7 @@ struct Coords *rotate(struct Coords *coords, size_t rotateTimes) {
       tempCoords->col = coords->row;
       break;
   }
+  return tempCoords;
 }
 
 struct Coords *doFlip(struct Coords *coords) {
@@ -518,6 +519,7 @@ struct Coords *doFlip(struct Coords *coords) {
 }
 
 void checkTranslation(int **grid, size_t rotateTimes, bool flip) {
+  printf("Trying rotations: %d and flip: %b\n", rotateTimes, flip);
   for (size_t rowIx=0; rowIx<LIGHTS_PER_ROW; rowIx++) {
     for (size_t colIx=0; colIx<LIGHTS_PER_ROW; colIx++) {
       struct Coords coords;
