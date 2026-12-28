@@ -31,7 +31,7 @@ struct BetweenOp {
 struct EqualOp {
   size_t type;
   char *targetSymbol;
-  struct Vector offset;
+  struct Vector *offset;
 };
 
 union OpPayload {
@@ -94,7 +94,15 @@ struct Vector *parseVector(char *vectorStr) {
 
   printf("parsed x coord: %s\n", xStr);
   printf("parsed y coord: %s\n", yStr);
-  
+
+  int x = strtol(xStr, NULL, 10);
+  int y = strtol(yStr, NULL, 10);
+
+  struct Vector *vec = malloc(sizeof(struct Vector));
+  vec->x = x;
+  vec->y = y;
+
+  return vec;
 }
 
 struct EqualOp *parseEqualsLine(char *line) {
@@ -120,7 +128,8 @@ struct EqualOp *parseEqualsLine(char *line) {
 
   equalOp->type = EQUALS;
   equalOp->targetSymbol = targetSymbol;
-  //equalOp->offset = NULL;
+  equalOp->offset = vec;
+
   return equalOp;
 }
 
