@@ -17,7 +17,7 @@ struct Vector {
 struct AddOp {
   size_t type;
   char *targetSymbol;
-  struct Vector offset;
+  struct Vector *offset;
   char *fromSymbol;
 };
 
@@ -105,18 +105,22 @@ struct Vector *parseVector(char *vectorStr) {
   return vec;
 }
 
-struct EqualOp *parseEqualsLine(char *line) {
-  struct EqualOp *equalOp = malloc(sizeof(struct EqualOp));
-  // type, targetSymbol, offset
-  // SKPSCW is at 20512,17353
-  // find location of target symbol
+// E.g.: "SKPSCW is at 20512,17353"
+char *parseTargetSymbol(char *line) {
   char *firstSpaceIx = strstr(line, " ");
   size_t targetSymbolLen = firstSpaceIx - line;
   char *targetSymbol = malloc((targetSymbolLen + 1) * sizeof(char));
   memcpy(targetSymbol, line, targetSymbolLen);
   targetSymbol[targetSymbolLen] = '\0';
   printf("parsed target sym %s\n", targetSymbol);
+  return targetSymbol;
+}
 
+struct EqualOp *parseEqualsLine(char *line) {
+  // parse target symbol
+  char *targetSymbol = parseTargetSymbol(line);
+
+  // parse vector
   char *offsetOfAt = strstr(line, "at");
   size_t vecOffset = (offsetOfAt-line) + 3;
   size_t vecLen = strlen(line)-vecOffset;
@@ -126,11 +130,78 @@ struct EqualOp *parseEqualsLine(char *line) {
   
   struct Vector *vec = parseVector(vecStr);
 
+  struct EqualOp *equalOp = malloc(sizeof(struct EqualOp));
   equalOp->type = EQUALS;
   equalOp->targetSymbol = targetSymbol;
   equalOp->offset = vec;
 
   return equalOp;
+}
+
+// E.g. "JD is -22,-60 from DRVKCS"
+struct AddOp *parseAddLine(char *line) {
+  // parse target symbol
+  char *targetSymbol = parseTargetSymbol(line);
+
+  // parse vector
+  char *offsetOfIs = strstr(line, "is");
+  size_t vecOffset = (offsetOfIs-line) + 3;
+  size_t offsetOfFrom = strstr(line, "from") - line;
+  size_t vecLen = offsetOfFrom-vecOffset-1;
+  char *vecStr = malloc(vecLen+1);
+  memcpy(vecStr, line+vecOffset, vecLen);
+  vecStr[vecLen] = '\0';
+  
+  struct Vector *vec = parseVector(vecStr);
+
+  // parse 'from' symbol
+  size_t offsetOfFromSymbol = offsetOfFrom + 5;
+  size_t fromSymbolLength = strlen(line) - offsetOfFromSymbol;
+  char *fromSymbolStr = malloc(fromSymbolLength+1);
+  memcpy(fromSymbolStr, line+offsetOfFromSymbol, fromSymbolLength);
+  fromSymbolStr[fromSymbolLength] = '\0';
+
+  struct AddOp *addOp = malloc(sizeof(struct AddOp));
+  addOp->type = ADD;
+  addOp->targetSymbol = targetSymbol;
+  addOp->offset = vec;
+  addOp->fromSymbol = fromSymbolStr;
+
+  printf("parsed add line %s target sym %s, from sym %s, vector x %d y %d\n", line, targetSymbol, fromSymbolStr, vec->x, vec->y);
+
+  return addOp;
+}
+
+// E.g. "HKKD is between BRF and HWQR"
+struct BetweenOp *parseBetweenLine(char *line) {
+  // parse target symbol
+  char *targetSymbol = parseTargetSymbol(line);
+
+  // parse left symbol
+  size_t offsetOfBetween = strstr(line, "between") - line;
+  size_t offsetOfAnd = strstr(line, "and") - line;
+  size_t offsetOfLeftSymbol = offsetOfBetween + 8;
+  size_t leftSymbolLength = offsetOfAnd - offsetOfLeftSymbol - 1;
+  char *leftSymbolStr = malloc(leftSymbolLength+1);
+  memcpy(leftSymbolStr, line+offsetOfLeftSymbol, leftSymbolLength);
+  leftSymbolStr[leftSymbolLength] = '\0';
+
+  // parse right symbol
+  size_t offsetOfRightSymbol = offsetOfAnd + 4;
+  size_t rightSymbolLength = strlen(line) - offsetOfRightSymbol;
+  char *rightSymbolStr = malloc(rightSymbolLength+1);
+  memcpy(rightSymbolStr, line+offsetOfRightSymbol, rightSymbolLength);
+  rightSymbolStr[rightSymbolLength] = '\0';
+
+  struct BetweenOp *betweenOp = malloc(sizeof(struct BetweenOp));
+  betweenOp->type = BETWEEN;
+  betweenOp->targetSymbol = targetSymbol;
+  betweenOp->leftSymbol = leftSymbolStr;
+  betweenOp->rightSymbol = rightSymbolStr;
+
+  printf("parsed between line %s target sym %s, left sym %s, right sym %s\n", line, targetSymbol, leftSymbolStr, rightSymbolStr);
+
+  return betweenOp;
 }
 
 void pushOp(struct OpVec *opVec, struct Op op) {
@@ -159,20 +230,31 @@ int main() {
 
   while (out != NULL) {
     enum OpType opType = parseOp(buff);
+    struct Op op;
     switch(opType) {
     case EQUALS:
       struct EqualOp *equalOp = parseEqualsLine(buff);
-      struct Op op = {
+      op = (struct Op){
           .opType = EQUALS,
-          .payload.equalOp = equalOp,
+          .payload.equalOp = equalOp
       };
       pushOp(opVec, op);
       break;
     case ADD:
-      // TODO
+      struct AddOp *addOp = parseAddLine(buff);
+      op = (struct Op){
+          .opType = ADD,
+          .payload.addOp = addOp
+      };
+      pushOp(opVec, op);
       break;
     case BETWEEN:
-      // TODO
+      struct BetweenOp *betweenOp = parseBetweenLine(buff);
+      op = (struct Op){
+          .opType = BETWEEN,
+          .payload.betweenOp = betweenOp
+      };
+      pushOp(opVec, op);
       break;
     default:
       printf("Unknown op %d\n", opType);
