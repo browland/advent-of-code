@@ -35,9 +35,9 @@ struct EqualOp {
 };
 
 union OpPayload {
-  struct AddOp addOp;
-  struct BetweenOp betweenOp;
-  struct EqualOp equalOp;
+  struct AddOp *addOp;
+  struct BetweenOp *betweenOp;
+  struct EqualOp *equalOp;
 };
 
 struct Op {
@@ -82,7 +82,7 @@ struct Vector *parseVector(char *vectorStr) {
   size_t xLen = commaPos - vectorStr;
   size_t yLen = strLen - xLen - 1;
   
-  printf("allocating %d bytes\n", (xLen+1) * sizeof(char));
+  printf("allocating %lu bytes\n", (xLen+1) * sizeof(char));
   char *xStr = malloc((xLen+1) * sizeof(char));
   char *yStr = malloc((yLen+1) * sizeof(char));
 
@@ -133,16 +133,16 @@ struct EqualOp *parseEqualsLine(char *line) {
   return equalOp;
 }
 
-void pushOp(struct OpVec *opVec, struct Op *op) {
+void pushOp(struct OpVec *opVec, struct Op op) {
   if (opVec->size == opVec->cap) {
     size_t newCap = opVec->cap * 2;
     size_t newBytes = (sizeof(struct Op))*newCap;
-    printf("realloc, new cap: %d, bytes allocated: %d\n", newCap, newBytes);
+    printf("realloc, new cap: %zu, bytes allocated: %zu\n", newCap, newBytes);
     opVec->op = realloc(opVec->op, (sizeof(struct Op))*newCap);
     opVec->cap = newCap;
   }
 
-  memcpy(opVec + opVec->size, op, sizeof(struct Op));
+  memcpy(opVec->op + opVec->size, &op, sizeof(struct Op));
   opVec->size++;
 }
 
@@ -150,21 +150,40 @@ int main() {
   FILE *fp = fopen("input.txt", "r");
   char buff[1024];
   char *out = fgets(buff, 1024, fp);
+
+  struct Op *opArr = malloc(10 * sizeof(struct Op));
+  struct OpVec *opVec = malloc(sizeof(struct OpVec));
+  opVec->size = 0;
+  opVec->cap = 10;
+  opVec->op = opArr;
+
   while (out != NULL) {
     enum OpType opType = parseOp(buff);
     switch(opType) {
     case EQUALS:
-      struct EqualOp *equalsOp = parseEqualsLine(buff);
+      struct EqualOp *equalOp = parseEqualsLine(buff);
+      struct Op op = {
+          .opType = EQUALS,
+          .payload.equalOp = equalOp,
+      };
+      pushOp(opVec, op);
+      break;
+    case ADD:
+      // TODO
+      break;
+    case BETWEEN:
+      // TODO
       break;
     default:
-      //printf("Unknown op %d\n", opType);
-      //exit(-1);
+      printf("Unknown op %d\n", opType);
+      exit(-1);
     }
 
     out = fgets(buff, 1024, fp);
   }
 
   // QD is +150,-70 from QSTC
+  /*
   struct Vector vec;
   vec.x = 150;
   vec.y = -70;
@@ -177,11 +196,11 @@ int main() {
   };
 
   struct Op op = {.opType = ADD, .payload = {addOp}};
-  struct OpVec *opVec = malloc(10 * sizeof(struct Op));
   opVec->size = 0;
   opVec->cap = 10;
 
   pushOp(opVec, &op);
+  */
 
   return 0;
 }
