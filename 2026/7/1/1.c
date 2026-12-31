@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
+#include "tok.h"
 
 enum OpType {
   EQUALS,
@@ -51,6 +52,7 @@ struct OpVec {
   size_t cap;
 };
 
+
 enum OpType parseOp(char *line) {
   char *matchPtr;
   matchPtr = strstr(line, "from");
@@ -76,21 +78,17 @@ struct Vector *parseVector(char *vectorStr) {
   printf("parsing vector from string %s\n", vectorStr);
 
   // E.g. "20512,17353"
-  size_t strLen = strlen(vectorStr);
-  char *commaPos = strstr(vectorStr, ",");
 
-  size_t xLen = commaPos - vectorStr;
-  size_t yLen = strLen - xLen - 1;
+  StringView xSv = token(vectorStr, 0, ",");
+  size_t xLen = xSv.len;
+  StringView ySv = token(vectorStr, 1, ",");
+  size_t yLen = ySv.len;
   
-  printf("allocating %lu bytes\n", (xLen+1) * sizeof(char));
   char *xStr = malloc((xLen+1) * sizeof(char));
   char *yStr = malloc((yLen+1) * sizeof(char));
 
-  memcpy(xStr, vectorStr, xLen);
-  xStr[xLen] = '\0';
-
-  memcpy(yStr, commaPos+1, yLen);
-  yStr[yLen] = '\0';
+  toCStr(xStr, xSv);
+  toCStr(yStr, ySv);
 
   printf("parsed x coord: %s\n", xStr);
   printf("parsed y coord: %s\n", yStr);
@@ -105,28 +103,23 @@ struct Vector *parseVector(char *vectorStr) {
   return vec;
 }
 
-// E.g.: "SKPSCW is at 20512,17353"
 char *parseTargetSymbol(char *line) {
-  char *firstSpaceIx = strstr(line, " ");
-  size_t targetSymbolLen = firstSpaceIx - line;
-  char *targetSymbol = malloc((targetSymbolLen + 1) * sizeof(char));
-  memcpy(targetSymbol, line, targetSymbolLen);
-  targetSymbol[targetSymbolLen] = '\0';
+  StringView sv = token(line, 0, " ");
+  char *targetSymbol = malloc((sv.len + 1) * sizeof(char));
+  toCStr(targetSymbol, sv);
   printf("parsed target sym %s\n", targetSymbol);
   return targetSymbol;
 }
 
+// E.g.: "SKPSCW is at 20512,17353"
 struct EqualOp *parseEqualsLine(char *line) {
   // parse target symbol
   char *targetSymbol = parseTargetSymbol(line);
 
   // parse vector
-  char *offsetOfAt = strstr(line, "at");
-  size_t vecOffset = (offsetOfAt-line) + 3;
-  size_t vecLen = strlen(line)-vecOffset;
-  char *vecStr = malloc(vecLen+1);
-  memcpy(vecStr, line+vecOffset, vecLen);
-  vecStr[vecLen] = '\0';
+  StringView sv = token(line, 3, " ");
+  char *vecStr = malloc(sv.len+1);
+  toCStr(vecStr, sv);
   
   struct Vector *vec = parseVector(vecStr);
 
@@ -134,6 +127,8 @@ struct EqualOp *parseEqualsLine(char *line) {
   equalOp->type = EQUALS;
   equalOp->targetSymbol = targetSymbol;
   equalOp->offset = vec;
+
+  printf("parsed equals line %s\n", line);
 
   return equalOp;
 }
@@ -144,22 +139,16 @@ struct AddOp *parseAddLine(char *line) {
   char *targetSymbol = parseTargetSymbol(line);
 
   // parse vector
-  char *offsetOfIs = strstr(line, "is");
-  size_t vecOffset = (offsetOfIs-line) + 3;
-  size_t offsetOfFrom = strstr(line, "from") - line;
-  size_t vecLen = offsetOfFrom-vecOffset-1;
-  char *vecStr = malloc(vecLen+1);
-  memcpy(vecStr, line+vecOffset, vecLen);
-  vecStr[vecLen] = '\0';
+  StringView vectorSv = token(line, 2, " ");
+  char *vecStr = malloc(vectorSv.len+1);
+  toCStr(vecStr, vectorSv);
   
   struct Vector *vec = parseVector(vecStr);
 
   // parse 'from' symbol
-  size_t offsetOfFromSymbol = offsetOfFrom + 5;
-  size_t fromSymbolLength = strlen(line) - offsetOfFromSymbol;
-  char *fromSymbolStr = malloc(fromSymbolLength+1);
-  memcpy(fromSymbolStr, line+offsetOfFromSymbol, fromSymbolLength);
-  fromSymbolStr[fromSymbolLength] = '\0';
+  StringView fromSv = token(line, 4, " ");
+  char *fromSymbolStr = malloc(fromSv.len+1);
+  toCStr(fromSymbolStr, fromSv);
 
   struct AddOp *addOp = malloc(sizeof(struct AddOp));
   addOp->type = ADD;
@@ -178,20 +167,14 @@ struct BetweenOp *parseBetweenLine(char *line) {
   char *targetSymbol = parseTargetSymbol(line);
 
   // parse left symbol
-  size_t offsetOfBetween = strstr(line, "between") - line;
-  size_t offsetOfAnd = strstr(line, "and") - line;
-  size_t offsetOfLeftSymbol = offsetOfBetween + 8;
-  size_t leftSymbolLength = offsetOfAnd - offsetOfLeftSymbol - 1;
-  char *leftSymbolStr = malloc(leftSymbolLength+1);
-  memcpy(leftSymbolStr, line+offsetOfLeftSymbol, leftSymbolLength);
-  leftSymbolStr[leftSymbolLength] = '\0';
+  StringView leftSv = token(line, 3, " ");
+  char *leftSymbolStr = malloc(leftSv.len+1);
+  toCStr(leftSymbolStr, leftSv);
 
   // parse right symbol
-  size_t offsetOfRightSymbol = offsetOfAnd + 4;
-  size_t rightSymbolLength = strlen(line) - offsetOfRightSymbol;
-  char *rightSymbolStr = malloc(rightSymbolLength+1);
-  memcpy(rightSymbolStr, line+offsetOfRightSymbol, rightSymbolLength);
-  rightSymbolStr[rightSymbolLength] = '\0';
+  StringView rightSv = token(line, 5, " ");
+  char *rightSymbolStr = malloc(rightSv.len+1);
+  toCStr(rightSymbolStr, rightSv);
 
   struct BetweenOp *betweenOp = malloc(sizeof(struct BetweenOp));
   betweenOp->type = BETWEEN;
@@ -207,8 +190,6 @@ struct BetweenOp *parseBetweenLine(char *line) {
 void pushOp(struct OpVec *opVec, struct Op op) {
   if (opVec->size == opVec->cap) {
     size_t newCap = opVec->cap * 2;
-    size_t newBytes = (sizeof(struct Op))*newCap;
-    printf("realloc, new cap: %zu, bytes allocated: %zu\n", newCap, newBytes);
     opVec->op = realloc(opVec->op, (sizeof(struct Op))*newCap);
     opVec->cap = newCap;
   }
@@ -263,26 +244,6 @@ int main() {
 
     out = fgets(buff, 1024, fp);
   }
-
-  // QD is +150,-70 from QSTC
-  /*
-  struct Vector vec;
-  vec.x = 150;
-  vec.y = -70;
-
-  struct AddOp addOp = {
-    .type = ADD,
-    .targetSymbol = "QD",
-    .offset = vec,
-    .fromSymbol = "QSTC"
-  };
-
-  struct Op op = {.opType = ADD, .payload = {addOp}};
-  opVec->size = 0;
-  opVec->cap = 10;
-
-  pushOp(opVec, &op);
-  */
 
   return 0;
 }
